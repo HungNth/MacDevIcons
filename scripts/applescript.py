@@ -1,16 +1,18 @@
-def generate_applescript(run_bin: str) -> str:
-
-    return f'''\
-property RUN_BIN : "{run_bin}"
-
+SOURCE = """\
 on run
-    do shell script RUN_BIN & " &"
+    launchEditor({})
 end run
 
 on open theFiles
-    repeat with f in theFiles
-        set p to quoted form of POSIX path of f
-        do shell script RUN_BIN & " " & p & " &"
-    end repeat
+    launchEditor(theFiles)
 end open
-'''
+
+on launchEditor(theFiles)
+    set editorPath to read (path to resource "editor-path.txt") as «class utf8»
+    set shellCommand to quoted form of editorPath
+    repeat with f in theFiles
+        set shellCommand to shellCommand & " " & quoted form of POSIX path of f
+    end repeat
+    do shell script shellCommand & " </dev/null >/dev/null 2>&1 &"
+end launchEditor
+"""

@@ -9,16 +9,16 @@ def make_ext_entry(ext: str, icon_name: str):
         "CFBundleTypeName": icon_name,
         "CFBundleTypeExtensions": [ext],
         "CFBundleTypeRole":"Editor",
-        "CFBundleTypeIconFile": icon_name,       
+        "CFBundleTypeIconFile": f"{icon_name}.icns",
         "LSHandlerRank": "Owner"
     }
 
 def make_uti_entry(uti: str, icon_name: str):
     return {
         "CFBundleTypeName": icon_name,
-        "CFBundleTypeUTIs": [uti],
+        "LSItemContentTypes": [uti],
         "CFBundleTypeRole": "Editor",
-        "CFBundleTypeIconFile": icon_name,
+        "CFBundleTypeIconFile": f"{icon_name}.icns",
         "LSHandlerRank": "Owner"
     }
     
@@ -27,10 +27,9 @@ def update_plist(APP_PATH, ext_mapping, uti_mapping):
     with open(info_plist, 'rb') as f:
         data = plistlib.load(f)
 
-    doc_types = data.get("CFBundleDocumentTypes")
-    if doc_types is None:
-        doc_types = []
-        data["CFBundleDocumentTypes"] = doc_types
+    data["CFBundleIdentifier"] = "io.github.solidcode79.macdevicons"
+    doc_types = []
+    data["CFBundleDocumentTypes"] = doc_types
     
     for ext, icon_name in ext_mapping.items():
         doc_types.append(make_ext_entry(ext, icon_name))

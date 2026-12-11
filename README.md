@@ -19,8 +19,9 @@ MacDevIcons, repackages a minimal AppleScript compiled on the user's Mac with os
 A Python build script regenerates icons, updates plist claims, and bundles everything so the app behaves like a lightweight, system-level file-type decorator plus launcher.
 
 ## Usage
-- Modify /config/config.json
-- Run build.sh
+- Run `git submodule update --init` to fetch the icon artwork.
+- Set `command` in `config/config.json` to the absolute path of your editor's executable. Use a CLI that accepts multiple file paths to open Finder selections together.
+- Run `./build.sh` to build and install the app.
 - Make 'MacDevIcons' default app to open the file types with
 
 ## Supported File Types

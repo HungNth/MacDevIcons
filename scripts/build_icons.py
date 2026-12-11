@@ -1,131 +1,86 @@
-#!/usr/bin/env python3
-import json
+import hashlib
+import re
+import shutil
 import subprocess
+from importlib.metadata import version
+from io import BytesIO
 from pathlib import Path
-from PIL import Image
+
+from PIL import Image, __version__ as pillow_version
 from PIL.Image import Resampling
+from resvg_py import svg_to_bytes
 
 
-# ----------------------------------------
-# CONFIG
-# ----------------------------------------
+DEVICON_DIR = Path(__file__).resolve().parents[1] / "vendor" / "devicon" / "icons"
 
-BASE_DIR = Path(__file__).resolve().parents[1]
-DEVICON_DIR = BASE_DIR / "vendor" / "devicon" / "icons"
-BUILD_DIR = BASE_DIR / "build"
-PNG_1024_DIR = BUILD_DIR / "png_1024"
-ICONSET_DIR = BUILD_DIR / "iconsets"
-ICNS_DIR = BUILD_DIR / "icns"
+ICON_SIZES = {
+    16: ("icon_16x16.png",),
+    32: ("icon_16x16@2x.png", "icon_32x32.png"),
+    64: ("icon_32x32@2x.png",),
+    128: ("icon_128x128.png",),
+    256: ("icon_128x128@2x.png", "icon_256x256.png"),
+    512: ("icon_256x256@2x.png", "icon_512x512.png"),
+    1024: ("icon_512x512@2x.png",),
+}
+CACHE_VERSION = 1
 
-# Required macOS icon sizes
-ICON_SIZES = [
-    (16, "icon_16x16.png"),
-    (32, "icon_16x16@2x.png"),
-    (32, "icon_32x32.png"),
-    (64, "icon_32x32@2x.png"),
-    (128, "icon_128x128.png"),
-    (256, "icon_128x128@2x.png"),
-    (256, "icon_256x256.png"),
-    (512, "icon_256x256@2x.png"),
-    (512, "icon_512x512.png"),
-    (1024, "icon_512x512@2x.png"),
-]
-
-
-# ----------------------------------------
-# Helpers
-# ----------------------------------------
-
-def ensure_dirs():
-    PNG_1024_DIR.mkdir(parents=True, exist_ok=True)
-    ICONSET_DIR.mkdir(parents=True, exist_ok=True)
-    ICNS_DIR.mkdir(parents=True, exist_ok=True)
 
 def pick_svg_icon(devicon_name: str) -> Path:
-    """
-    Look for *-original.svg or fallback to *-plain.svg
-    """
-    icon_folder = DEVICON_DIR / devicon_name
+    if not isinstance(devicon_name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", devicon_name):
+        raise ValueError(f"Expected a Devicon folder name, got {devicon_name!r}")
 
-    if not icon_folder.exists():
-        raise FileNotFoundError(f"❌ Devicon folder not found: {icon_folder}")
+    if not DEVICON_DIR.is_dir():
+        raise FileNotFoundError("Devicon is missing. Run git submodule update --init.")
 
-    # Prefer original.svg
-    for candidate in [f"{devicon_name}-original.svg"]:
-        path = icon_folder / candidate
-        if path.exists():
-            return path
+    icon_root = DEVICON_DIR.resolve()
+    folder = (icon_root / devicon_name).resolve()
+    if folder.parent != icon_root:
+        raise ValueError(f"Devicon folder is outside the icon directory: {devicon_name}")
 
-    # Otherwise fallback to plain.svg
-    for candidate in [f"{devicon_name}-plain.svg"]:
-        path = icon_folder / candidate
-        if path.exists():
-            return path
+    for variant in ("original", "plain"):
+        svg = (folder / f"{devicon_name}-{variant}.svg").resolve()
+        if not svg.is_relative_to(icon_root):
+            raise ValueError(f"Devicon SVG is outside the icon directory: {devicon_name}")
+        if svg.is_file():
+            return svg
 
-    raise FileNotFoundError(
-        f"No usable SVG in {icon_folder}. Expected *original.svg or *plain.svg"
-    )
-
-def convert_svg_to_1024_png(svg_path: Path, filetype: str) -> Path:
-    # Actually NOT 1024  but of original size
-    out_path = PNG_1024_DIR / f"{filetype}.png"
-
-    import resvg_py.resvg_py as resvg
-    
-    svg_string = svg_path.read_text(encoding="utf-8")
-    
-    png_bytes = resvg.svg_to_bytes(svg_string)
-   
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_bytes(png_bytes)
-
-    #print(f"Created PNG 1024: {out_path}")
-    return out_path    
-
-def create_iconset(png_1024: Path, filetype: str) -> Path:
-    iconset_path = ICONSET_DIR / f"{filetype}.iconset"
-    iconset_path.mkdir(parents=True, exist_ok=True)
-
-    base_img = Image.open(png_1024)
-
-    # Generate all required sizes
-    for size, filename in ICON_SIZES:
-        resized = base_img.resize((size, size), Resampling.LANCZOS)
-        out_file = iconset_path / filename
-        resized.save(out_file)
-    
-    #print(f"Created iconset: {iconset_path}")
-    return iconset_path
+    raise FileNotFoundError(f"No original or plain SVG found for Devicon {devicon_name}")
 
 
-def convert_iconset_to_icns(iconset_path: Path, filetype: str) -> Path:
-    out_icns = ICNS_DIR / f"{filetype}.icns"
+def create_icns(svg_bytes: bytes, iconset: Path, output: Path):
+    iconset.mkdir()
+    with Image.open(BytesIO(svg_to_bytes(svg_bytes.decode("utf-8")))) as base_image:
+        for size, (filename, *aliases) in ICON_SIZES.items():
+            png = iconset / filename
+            with base_image.resize((size, size), Resampling.LANCZOS) as resized:
+                resized.save(png)
+            for alias in aliases:
+                shutil.copyfile(png, iconset / alias)
+
     subprocess.run(
-        ["iconutil", "-c", "icns", str(iconset_path), "-o", str(out_icns)],
-        check=True
+        ["/usr/bin/iconutil", "-c", "icns", str(iconset), "-o", str(output)],
+        check=True,
     )
-    # print(f"Created ICNS: {out_icns}")
-    return out_icns
 
 
-def process_all(filetype: str, devicon_name: str):
-    print(f"Processing: {filetype} -> {devicon_name}")
+def build_icons_all(mapping_ext, mapping_uti, work_dir: Path, cache_dir: Path, resources: Path):
+    names = [*mapping_ext.values(), *mapping_uti.values()]
+    if not names:
+        raise ValueError("Configure at least one document icon.")
+    if any(not isinstance(name, str) for name in names):
+        raise ValueError("Document icons must be Devicon folder names.")
 
-    svg_path = pick_svg_icon(devicon_name)
-    png_1024 = convert_svg_to_1024_png(svg_path, devicon_name)
-    iconset_path = create_iconset(png_1024, devicon_name)
-    convert_iconset_to_icns(iconset_path, devicon_name)
-
-
-def build_icons_all(mapping_ext, mapping_uti):
-    ensure_dirs()
-    mapping = mapping_ext | mapping_uti
-
-    for filetype, devicon_name in mapping.items():
-        try:
-            process_all(filetype, devicon_name)
-        except Exception as e:
-            print(f"❌ Skipping {filetype}: {e}")
-            
-
-
+    if cache_dir.is_symlink():
+        raise ValueError(f"Expected a local icon cache directory at {cache_dir}")
+    cache_dir.mkdir(exist_ok=True)
+    cache_prefix = f"{CACHE_VERSION}:{pillow_version}:{version('resvg-py')}:".encode()
+    for name in dict.fromkeys(names):
+        svg_bytes = pick_svg_icon(name).read_bytes()
+        key = hashlib.sha256(cache_prefix + svg_bytes).hexdigest()
+        cached_icon = cache_dir / f"{key}.icns"
+        if cached_icon.is_symlink() or not cached_icon.is_file():
+            print(f"Building icon for {name}")
+            icns = work_dir / f"{name}.icns"
+            create_icns(svg_bytes, work_dir / f"{name}.iconset", icns)
+            icns.replace(cached_icon)
+        shutil.copyfile(cached_icon, resources / f"{name}.icns")

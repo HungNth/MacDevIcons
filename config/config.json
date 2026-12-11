@@ -1,5 +1,5 @@
 {
-  "command": "/opt/homebrew/bin/zed",
+  "command": "/usr/local/bin/zed",
 
   "extensions_devIconFoldername": {
     "ts": "typescript",
@@ -12,6 +12,8 @@
     "go": "go",
     "sh": "bash",
     "jsx":"react",
+    "tsx": "typescript",
+    "docker": "docker",
     "swift":"swift",
     "xml":"xml",
     "yaml":"yaml",

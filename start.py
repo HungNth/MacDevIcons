@@ -1,70 +1,58 @@
+import argparse
 from pathlib import Path
 import shutil
 import subprocess
+from tempfile import TemporaryDirectory
 
-# Internal
-from scripts import settings
-from scripts import applescript
-from scripts import build_icons
-from scripts import update_plist
+from scripts import applescript, build_icons, settings, update_plist
+from scripts.install import install_app, lock_directory, publish_app
 
 
-APP_PATH = Path("build/MacDevIcons.app")
-APP_RESOURCES = APP_PATH / "Contents" / "Resources"
-APPLESCRIPT_PATH = Path("build/tmp/main.applescript")
-ICNS_DIR = Path("build/icns/")
-
-def copy_icns_files():
-    if not ICNS_DIR.is_dir():
-        raise SystemExit(f"ICNS directory not found: {ICNS_DIR}")
+ROOT = Path(__file__).resolve().parent
+BUILD_DIR = ROOT / "build"
+APP_NAME = "MacDevIcons.app"
 
 
-    icns_files = list(ICNS_DIR.glob("*.icns"))
-    if not icns_files:
-        raise SystemExit(f"No .icns files found in {ICNS_DIR}")
+def build_app(config: settings.EditorConfig, work_dir: Path) -> Path:
+    app = work_dir / APP_NAME
+    source = work_dir / "main.applescript"
+    source.write_text(applescript.SOURCE, encoding="utf-8")
+    subprocess.run(["/usr/bin/osacompile", "-o", str(app), str(source)], check=True)
 
-    for f in icns_files:
-        shutil.copy2(f, APP_RESOURCES / f.name)
+    resources = app / "Contents" / "Resources"
+    for asset in ("Assets.car", "assets.car"):
+        (resources / asset).unlink(missing_ok=True)
+    shutil.copy2(ROOT / "Resources" / "droplet.icns", resources)
+    (resources / "editor-path.txt").write_text(config.command, encoding="utf-8")
+
+    build_icons.build_icons_all(
+        config.file_associations, config.uti_associations,
+        work_dir, BUILD_DIR / "icon-cache", resources,
+    )
+    update_plist.update_plist(app, config.file_associations, config.uti_associations)
+    subprocess.run(["/usr/bin/codesign", "--force", "--sign", "-", str(app)], check=True)
+    subprocess.run(["/usr/bin/codesign", "--verify", "--strict", str(app)], check=True)
+    return app
 
 
 def main():
-    # Read the settings
-    print("Building the MacDevIcons app ... ")
-    config = settings.load_config(Path("./config/config.json"))
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--install", action="store_true", help="Install into /Applications")
+    args = parser.parse_args()
 
-    # print("Command:", config.command)
-    # print("File Associations:", config.file_associations)
-    # print("UTI Associations:", config.uti_associations)
+    config = settings.load_config(ROOT / "config" / "config.json")
+    BUILD_DIR.mkdir(exist_ok=True)
+    with lock_directory(BUILD_DIR), TemporaryDirectory(dir=BUILD_DIR) as tmp:
+        app = build_app(config, Path(tmp))
+        output = BUILD_DIR / APP_NAME
+        publish_app(app, output)
+        print(f"Built {output}", flush=True)
+        if args.install:
+            install_app(output, Path("/Applications"))
 
-    # Compile new app bundle 
-    shutil.rmtree("./build/", ignore_errors=True)
-    try: 
-        Path("build/tmp").mkdir(parents=True, exist_ok=False)
-    except FileExistsError:
-        raise SystemExit("Somehow the build dir could NOT be cleaned quiting!")
-    
-    APPLESCRIPT_PATH.write_text(applescript.generate_applescript(config.command))
-    subprocess.run([
-        "osacompile",
-        "-o", str(APP_PATH),
-        str(APPLESCRIPT_PATH),
-    ], check=True)
-    Path(APP_RESOURCES / "droplet.icns").unlink()
-    Path(APP_RESOURCES / "assets.car").unlink()
-    shutil.copy2("./Resources/droplet.icns", APP_RESOURCES)
-    APP_PATH.touch()
-    
-    
-    # Generate the icons
-    print("Base app bundle is ready ... generating the icons")
-    build_icons.build_icons_all(config.file_associations, config.uti_associations)
-    copy_icns_files()
-    print("Icons are ready ... updating the plist")
-    update_plist.update_plist(APP_PATH, config.file_associations, config.uti_associations)
-    APP_PATH.touch()
-    
-    
-    print("Done building the MacDevIcons app!")
-    
+
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        raise SystemExit(str(error)) from error
