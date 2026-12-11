@@ -1,28 +1,31 @@
 {
   "command": "/usr/local/bin/zed",
 
-  "extensions_devIconFoldername": {
+  "file_associations": {
     "ts": "typescript",
     "js": "javascript",
     "json": "json",
-    "txt": "markdown",
-    "css": "css3",
-    "html": "html5",
+    "txt": "document",
+    "css": "css",
+    "html": "html",
     "py": "python",
     "go": "go",
-    "sh": "bash",
-    "jsx":"react",
-    "tsx": "typescript",
+    "sh": "console",
+    "jsx": "react",
+    "tsx": "react_ts",
     "docker": "docker",
-    "swift":"swift",
-    "xml":"xml",
-    "yaml":"yaml",
-    "rs":"rust",
-    "md": "markdown"
+    "swift": "swift",
+    "xml": "xml",
+    "yaml": "yaml",
+    "yml": "yaml",
+    "rs": "rust",
+    "md": "markdown",
+    "toml": "toml",
+    "sql": "database"
   },
-  
-  "utis_devIconFoldername": {
+
+  "uti_associations": {
     "com.macdevicons.dockerfile": "docker",
-    "com.macdevicons.makefile": "bash"
-  }  
+    "com.macdevicons.makefile": "makefile"
+  }
 }

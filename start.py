@@ -23,6 +23,10 @@ def build_app(config: settings.EditorConfig, work_dir: Path) -> Path:
     for asset in ("Assets.car", "assets.car"):
         (resources / asset).unlink(missing_ok=True)
     shutil.copy2(ROOT / "Resources" / "droplet.icns", resources)
+    shutil.copy2(
+        build_icons.MATERIAL_ICON_DIR / "LICENSE.txt",
+        resources / "Material-Icon-Theme-LICENSE.txt",
+    )
     (resources / "editor-path.txt").write_text(config.command, encoding="utf-8")
 
     build_icons.build_icons_all(

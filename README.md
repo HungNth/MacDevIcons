@@ -1,5 +1,5 @@
 # MacDevIcons
-Beautiful developer file-type icons for macOS Finder — powered by https://devicon.dev
+Developer file icons for macOS Finder, using selected artwork from Material Icon Theme.
 
 # Motivation
 On a fresh macOS install, developer file icons don’t just look bad — they don’t exist. Unless you install a heavyweight IDE, macOS happily assigns the same mystery-generic-blank-document icon to everything: JavaScript, TypeScript, JSON, Python, Go, Rust, C++, Markdown et al.
@@ -8,28 +8,23 @@ For developers who prefer lightweight editors like Zed, Neovim, Emacs, or anythi
 
 It gives you clean, dev-friendly icons for your file types without requiring a giant IDE. Just run the app, open files through it, and Finder immediately becomes visually meaningful again.
 
-![Screenshot of my test folder](./Screenshot.png)
-
-PS: You are never going to see all these file types together in one folder unless you are testing icons. The dockerfile is currently a hack using the .docker extension.
-
-
 ## How It Works
-MacDevIcons, repackages a minimal AppleScript compiled on the user's Mac with osacompile, claims ownership of selected file types through its Info.plist. When you open a file using the MacDevIcons app, macOS associates that extension with the app’s custom icons, making Finder display the correct [DevIcon](https://devicon.dev) artwork. The app then forwards the file path to your chosen editor (config.json). 
+MacDevIcons compiles a minimal AppleScript app with `osacompile` and declares selected file types and their document icons in `Info.plist`. Finder uses those icons when MacDevIcons is the default app for a file type. The app forwards opened files to the editor configured in `config/config.json`.
 
 A Python build script regenerates icons, updates plist claims, and bundles everything so the app behaves like a lightweight, system-level file-type decorator plus launcher.
 
 ## Usage
-- Run `git submodule update --init` to fetch the icon artwork.
 - Set `command` in `config/config.json` to the absolute path of your editor's executable. Use a CLI that accepts multiple file paths to open Finder selections together.
 - Run `./build.sh` to build and install the app.
 - Make 'MacDevIcons' default app to open the file types with
 
 ## Supported File Types
-- The supported icons are at /vendor/devicon/icons
-- Select the icon and modify the config.json @ /config/config.json
+The default configuration covers `.css`, `.docker`, `.go`, `.html`, `.js`, `.json`, `.jsx`, `.md`, `.py`, `.rs`, `.sh`, `.sql`, `.swift`, `.toml`, `.ts`, `.tsx`, `.txt`, `.xml`, `.yaml`, and `.yml`.
 
-## Roadmap
-- Not sure but hope to claim UTIs for 'Dockerfile' and show that pretty docker whale without needing the .docker extension. Ditto for Makefiles.
+Edit `file_associations` in [config/config.json](config/config.json) to map an extension without the dot to an SVG filename without `.svg`. Use `uti_associations` for UTI identifiers. If you customized an older config, rename its two mapping keys and choose names from the [bundled SVGs](vendor/material-icon-theme/).
+
+The `.docker` association applies to files with that extension. A file named `Dockerfile` or `Makefile` gets its icon only if macOS exposes a matching UTI.
 
 ## Acknowledgements
-https://github.com/devicons/devicon
+
+The bundled SVGs are from Material Icon Theme 5.41.0. [Upstream project](https://github.com/material-extensions/vscode-material-icon-theme) · [MIT license](vendor/material-icon-theme/LICENSE.txt)

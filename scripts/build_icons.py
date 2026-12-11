@@ -11,7 +11,9 @@ from PIL.Image import Resampling
 from resvg_py import svg_to_bytes
 
 
-DEVICON_DIR = Path(__file__).resolve().parents[1] / "vendor" / "devicon" / "icons"
+MATERIAL_ICON_DIR = (
+    Path(__file__).resolve().parents[1] / "vendor" / "material-icon-theme"
+)
 
 ICON_SIZES = {
     16: ("icon_16x16.png",),
@@ -22,34 +24,27 @@ ICON_SIZES = {
     512: ("icon_256x256@2x.png", "icon_512x512.png"),
     1024: ("icon_512x512@2x.png",),
 }
-CACHE_VERSION = 1
+CACHE_VERSION = 2
 
 
-def pick_svg_icon(devicon_name: str) -> Path:
-    if not isinstance(devicon_name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", devicon_name):
-        raise ValueError(f"Expected a Devicon folder name, got {devicon_name!r}")
+def pick_svg_icon(name: str) -> Path:
+    if not isinstance(name, str) or not re.fullmatch(r"[a-zA-Z0-9_-]+", name):
+        raise ValueError(f"Expected an SVG name without its extension, got {name!r}")
 
-    if not DEVICON_DIR.is_dir():
-        raise FileNotFoundError("Devicon is missing. Run git submodule update --init.")
-
-    icon_root = DEVICON_DIR.resolve()
-    folder = (icon_root / devicon_name).resolve()
-    if folder.parent != icon_root:
-        raise ValueError(f"Devicon folder is outside the icon directory: {devicon_name}")
-
-    for variant in ("original", "plain"):
-        svg = (folder / f"{devicon_name}-{variant}.svg").resolve()
-        if not svg.is_relative_to(icon_root):
-            raise ValueError(f"Devicon SVG is outside the icon directory: {devicon_name}")
-        if svg.is_file():
-            return svg
-
-    raise FileNotFoundError(f"No original or plain SVG found for Devicon {devicon_name}")
+    icon_root = MATERIAL_ICON_DIR.resolve()
+    svg = (icon_root / f"{name}.svg").resolve()
+    if not svg.is_relative_to(icon_root):
+        raise ValueError(f"SVG is outside the icon directory: {name}")
+    if not svg.is_file():
+        raise FileNotFoundError(f"Missing document icon: {svg}")
+    return svg
 
 
 def create_icns(svg_bytes: bytes, iconset: Path, output: Path):
     iconset.mkdir()
-    with Image.open(BytesIO(svg_to_bytes(svg_bytes.decode("utf-8")))) as base_image:
+    largest = max(ICON_SIZES)
+    png_bytes = svg_to_bytes(svg_bytes.decode("utf-8"), width=largest, height=largest)
+    with Image.open(BytesIO(png_bytes)) as base_image:
         for size, (filename, *aliases) in ICON_SIZES.items():
             png = iconset / filename
             with base_image.resize((size, size), Resampling.LANCZOS) as resized:
@@ -68,7 +63,7 @@ def build_icons_all(mapping_ext, mapping_uti, work_dir: Path, cache_dir: Path, r
     if not names:
         raise ValueError("Configure at least one document icon.")
     if any(not isinstance(name, str) for name in names):
-        raise ValueError("Document icons must be Devicon folder names.")
+        raise ValueError("Document icons must be SVG names.")
 
     if cache_dir.is_symlink():
         raise ValueError(f"Expected a local icon cache directory at {cache_dir}")

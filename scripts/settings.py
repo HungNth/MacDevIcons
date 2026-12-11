@@ -23,14 +23,18 @@ def load_config(path: Path) -> EditorConfig:
     ):
         raise ValueError("Set command to the absolute path of an executable editor.")
 
+    file_associations = raw.get("file_associations", {})
+    uti_associations = raw.get("uti_associations", {})
+    if not isinstance(file_associations, dict):
+        raise ValueError("file_associations must be a JSON object.")
+    if not isinstance(uti_associations, dict):
+        raise ValueError("uti_associations must be a JSON object.")
+
     return EditorConfig(
         command=command,
         file_associations={
-            ext.lower(): lang
-            for ext, lang in raw.get("extensions_devIconFoldername", {}).items()
+            ext.lower(): icon
+            for ext, icon in file_associations.items()
         },
-        uti_associations={
-            uti: lang
-            for uti, lang in raw.get("utis_devIconFoldername", {}).items()
-        },
+        uti_associations=uti_associations,
     )
